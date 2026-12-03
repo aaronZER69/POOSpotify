@@ -1,0 +1,12 @@
+{
+  "name": "projet-spotify/poospotify",
+  "description": "Projet Spotify en programmation orientee objet",
+  "autoload": {
+    "psr-4": {
+      "ProjetSpotify\\Models\\": "src/Models/"
+    }
+  },
+  "require": {
+    "php": ">=8.0"
+  }
+}
