@@ -30,7 +30,7 @@ Ces deux libellés ont été interprétés comme **une seule association**, pour
 | Association | Type | Côté Utilisateur / côté opposé | Règle de multiplicité appliquée |
 |---|---|---|---|
 | Abonnement – Utilisateur | 1–1 | `Utilisateur::$abonnement` / `Abonnement::$utilisateur` | un abonnement ne peut appartenir qu'à un seul utilisateur (LogicException sinon) ; remplacer l'abonnement détache l'ancien |
-| Utilisateur – Playlist | 1–0..* | `Utilisateur::$playlists[]` / `Playlist::$proprietaire` | propriétaire obligatoire à la construction ; `supprimer()` retire la playlist du propriétaire |
+| Utilisateur – Playlist | 1–0..* | `Utilisateur::$playlists[]` / `Playlist::$proprietaire` | propriétaire obligatoire à la construction ; seule `Playlist::supprimer()` peut retirer la playlist du propriétaire |
 | Utilisateur – Chanson (like) | 0..*–0..* | `Utilisateur::$chansonsLikees[]` (sens unique) | pas de doublon |
 | Utilisateur – Album | 0..*–0..* | voir ci-dessus | pas de doublon, synchronisé des deux côtés |
 | Playlist – Chanson | agrégation 0..*–0..* | `Playlist::$chansons[]` (sens unique) | doublon refusé ; les chansons survivent à la playlist |
@@ -39,6 +39,11 @@ Ces deux libellés ont été interprétés comme **une seule association**, pour
 | Artiste – Album | 0..*–1..* | `Artiste::$albums[]` / `Album::$artistes[]` | au moins 1 artiste par album (refus de retirer le dernier) ; « au moins 1 artiste » vérifié à la fin du chargement |
 
 **Synchronisation des deux côtés** : chaque méthode d'association commence par « si le lien existe déjà, ne rien faire », puis modifie son côté et appelle la méthode de l'autre côté. Cela évite les boucles infinies et garantit que les deux objets se retrouvent.
+
+## Vérification des associations
+Les tests dédiés vérifient les deux côtés des associations navigables, les doublons, les suppressions et les multiplicités minimales. `Utilisateur::retirerPlaylist()` est un callback de suppression : il refuse désormais de détacher une playlist encore active ou appartenant à un autre utilisateur. Une playlist supprimée ne peut pas être réajoutée, et ses opérations de lecture sont refusées. La suppression marque la playlist comme supprimée avant le callback, puis vide son agrégation de chansons ; les objets `Chanson` eux-mêmes restent valides.
+
+Les albums sont reliés progressivement aux chansons et aux artistes : pendant cette phase de construction, un album peut être temporairement incomplet. Les contraintes « au moins une chanson » et « au moins un artiste » doivent être vérifiées à la fin du chargement des données ; elles ne peuvent pas être garanties au constructeur sans empêcher la construction progressive prévue.
 
 ## Écarts par rapport au diagramme (signatures)
 | UML | PHP | Raison |

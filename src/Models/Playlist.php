@@ -81,9 +81,9 @@ class Playlist
     public function supprimer(): void
     {
         $this->verifierActive();
+        $this->supprimee = true;
         $this->proprietaire->retirerPlaylist($this);
         $this->chansons = [];
-        $this->supprimee = true;
     }
 
     /**
@@ -91,6 +91,7 @@ class Playlist
      */
     public function getChansonSuivante(Chanson $chanson): ?Chanson
     {
+        $this->verifierActive();
         $position = array_search($chanson, $this->chansons, true);
         if ($position === false) {
             throw new InvalidArgumentException("Cette chanson n'est pas dans la playlist.");

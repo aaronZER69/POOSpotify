@@ -36,3 +36,8 @@ Environnement : PHP 8.3.6 et PHPUnit 9.6.17 installés par apt, les tests pourro
 - `skipChanson(Playlist|Album)` s'appuie sur `getChansonSuivante()`.
 - `resilier()` ramène `dateFin` à la date courante, `estActif()` est calculé à partir des dates.
 **[Compte rendu]** Vérification : `php -l` sans erreur sur les 6 fichiers. Script de vérification ponctuel (hors PHPUnit, non livré) : 69 contrôles réussis, 0 échoué. Première exécution : 68 réussis, 1 échoué, à cause d'une erreur dans mon script de vérification (variable non transmise à une fonction anonyme), corrigée ; un contrôle qui retournait toujours `true` sans rien vérifier a aussi été remplacé par une vraie vérification. Les vrais tests PHPUnit viennent à la tâche 5.
+
+## 7. Tâche 3 - Vérification des associations
+**[Compte rendu]** Ajout de tests PHPUnit ciblant la synchronisation, les multiplicités, les doublons, les suppressions et les cas limites pour les six modèles. Le contrôle a identifié qu'un appel direct à `Utilisateur::retirerPlaylist()` pouvait retirer une playlist encore active de la collection de son propriétaire tout en laissant `Playlist::$proprietaire` inchangé.
+**[Compte rendu]** Correction : le callback de retrait refuse maintenant les playlists actives et celles d'un autre propriétaire ; `Playlist::supprimer()` marque la playlist comme supprimée avant d'appeler ce callback. La suppression continue de vider l'agrégation sans supprimer les objets chanson. Les contraintes minimales d'un album restent différées jusqu'à la fin du chargement progressif et sont documentées.
+**[Compte rendu]** Vérification des cas après suppression : une playlist supprimée ne peut pas être réajoutée au propriétaire et ne peut pas servir de source à `getChansonSuivante()`.

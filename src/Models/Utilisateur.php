@@ -176,6 +176,9 @@ class Utilisateur
         if ($playlist->getProprietaire() !== $this) {
             throw new LogicException("Cette playlist appartient à un autre utilisateur.");
         }
+        if ($playlist->estSupprimee()) {
+            throw new LogicException('Une playlist supprimée ne peut pas être réajoutée.');
+        }
         if (!in_array($playlist, $this->playlists, true)) {
             $this->playlists[] = $playlist;
         }
@@ -186,6 +189,10 @@ class Utilisateur
      */
     public function retirerPlaylist(Playlist $playlist): void
     {
+        if ($playlist->getProprietaire() !== $this || !$playlist->estSupprimee()) {
+            throw new LogicException('Seule une playlist supprimée de cet utilisateur peut être retirée.');
+        }
+
         $this->playlists = array_values(array_filter($this->playlists, fn (Playlist $p) => $p !== $playlist));
     }
 
