@@ -7,6 +7,7 @@ namespace Tests;
 use App\Models\Abonnement;
 use App\Models\Utilisateur;
 use DateTimeImmutable;
+use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\TestCase;
 
@@ -44,6 +45,57 @@ final class AbonnementTest extends TestCase
             self::assertSame($premier, $abonnement->getUtilisateur());
             self::assertNull($second->getAbonnement());
         }
+    }
+
+    public function testAbonnementExpireEstInactifEtSonRenouvellementRepartDeMaintenant(): void
+    {
+        $abonnement = new Abonnement(
+            1,
+            'premium',
+            9.99,
+            new DateTimeImmutable('2025-01-01'),
+            new DateTimeImmutable('2025-02-01')
+        );
+        $maintenant = new DateTimeImmutable('2026-03-15');
+
+        self::assertFalse($abonnement->estActif($maintenant));
+
+        $abonnement->renouveler(2, $maintenant);
+
+        self::assertEquals($maintenant, $abonnement->getDateDebut());
+        self::assertEquals(new DateTimeImmutable('2026-05-15'), $abonnement->getDateFin());
+        self::assertTrue($abonnement->estActif($maintenant));
+    }
+
+    public function testResiliationRendAbonnementInactifEtResiliationRepeteEstRefusee(): void
+    {
+        $abonnement = $this->creerAbonnement(1);
+        $maintenant = new DateTimeImmutable('2026-01-15');
+        $abonnement->resilier($maintenant);
+
+        self::assertSame($maintenant, $abonnement->getDateFin());
+        self::assertFalse($abonnement->estActif($maintenant));
+
+        $this->expectException(LogicException::class);
+        $abonnement->resilier($maintenant);
+    }
+
+    public function testUnRenouvellementDeDureeNulleEstRefuse(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->creerAbonnement(1)->renouveler(0, new DateTimeImmutable('2026-01-01'));
+    }
+
+    public function testDatesIncoherentesSontRefusees(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new Abonnement(
+            1,
+            'premium',
+            9.99,
+            new DateTimeImmutable('2026-02-01'),
+            new DateTimeImmutable('2026-01-01')
+        );
     }
 
     private function creerAbonnement(int $id): Abonnement

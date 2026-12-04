@@ -10,6 +10,7 @@ use App\Models\Chanson;
 use App\Models\Playlist;
 use App\Models\Utilisateur;
 use DateTimeImmutable;
+use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\TestCase;
 
@@ -98,5 +99,52 @@ final class UtilisateurTest extends TestCase
 
         self::assertSame([], $utilisateur->getAlbums());
         self::assertSame([], $album->getUtilisateurs());
+    }
+
+    public function testConnexionRefuseUnMauvaisEmailOuMotDePasse(): void
+    {
+        $utilisateur = new Utilisateur(1, 'alice', 'alice@example.com', 'secret');
+        $utilisateur->creerCompte();
+
+        self::assertTrue($utilisateur->seConnecter('alice@example.com', 'secret'));
+        self::assertFalse($utilisateur->seConnecter('autre@example.com', 'secret'));
+        self::assertFalse($utilisateur->seConnecter('alice@example.com', 'incorrect'));
+    }
+
+    public function testModificationProfilMetAJourLesDonneesEtLeMotDePasse(): void
+    {
+        $utilisateur = new Utilisateur(1, 'alice', 'alice@example.com', 'secret');
+        $utilisateur->modifierProfil('Alice 2', 'alice2@example.com', 'nouveau-secret');
+
+        self::assertSame('Alice 2', $utilisateur->getPseudo());
+        self::assertSame('alice2@example.com', $utilisateur->getEmail());
+        self::assertFalse($utilisateur->seConnecter('alice@example.com', 'secret'));
+        self::assertTrue($utilisateur->seConnecter('alice2@example.com', 'nouveau-secret'));
+    }
+
+    public function testProfilEtCatalogueInvalidesSontRefuses(): void
+    {
+        $utilisateur = new Utilisateur(1, 'alice', 'alice@example.com', 'secret');
+
+        try {
+            $utilisateur->modifierProfil('', 'invalide@example.com');
+            self::fail('Un pseudo vide doit être refusé.');
+        } catch (InvalidArgumentException) {
+            self::assertSame('alice', $utilisateur->getPseudo());
+            self::assertSame('alice@example.com', $utilisateur->getEmail());
+        }
+
+        $this->expectException(InvalidArgumentException::class);
+        $utilisateur->rechercher('chanson', [new \stdClass()]);
+    }
+
+    public function testRechercheParArtisteEtMotCleVide(): void
+    {
+        $utilisateur = new Utilisateur(1, 'alice', 'alice@example.com', 'secret');
+        $artiste = new Artiste(1, 'Aurore Dune', 'Infos', 100);
+        $chanson = new Chanson(1, 'Brume legere', 180, 'Paroles fictives.', [$artiste]);
+
+        self::assertSame([$chanson], $utilisateur->rechercher('aurore', [$chanson]));
+        self::assertSame([], $utilisateur->rechercher('   ', [$chanson]));
     }
 }

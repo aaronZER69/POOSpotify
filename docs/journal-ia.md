@@ -1,43 +1,45 @@
-# Journal du travail avec l'IA (livrable A)
+# Journal du projet
 
-Légende : **[Échange]** = message réellement échangé ; **[Compte rendu]** = résumé rédigé par l'IA.
+Ce journal résume les travaux et vérifications effectivement consignés dans le dépôt et dans la continuation actuelle. Il ne présente pas comme échanges utilisateur des décisions techniques pour lesquelles aucun échange de validation n'est établi. Les résultats mentionnés sont ceux obtenus lors de l'exécution correspondante ; une validation plus récente est donnée en dernière section.
 
-## 1. Prompt initial
-**[Échange]** Prompt fourni dans `prompt.pdf` (mission : phase 4, projet PHP type Spotify) avec le diagramme `phase3.pdf`.
+## Tâche 1 — Architecture
 
-## 2. Analyse du diagramme UML
-**[Compte rendu]** 6 classes, 8 associations (dont 1 agrégation Playlist-Chanson et 1 composition Album-Chanson), 11 ambiguïtés relevées.
+À la reprise, le projet PHP était organisé autour de `src/Models`, `data`, `tests` et `public`, avec `composer.json`. Le travail de rangement a déplacé les six implémentations de modèles dans `src/Models`, les documents dans `docs` et le bootstrap de tests dans `tests/bootstrap.php`. Le point d'entrée a été relié à l'autoloader local. La documentation d'architecture a été mise à jour dans le README.
 
-## 3. Décisions validées par l'étudiant
-**[Échange]** Validation avec ajustements :
-1. 6 classes métier + `ChargeurDonnees` séparé.
-2. Association Utilisateur-Album : ne pas fusionner « enregistre » et « gère » sans clarification (en attente).
-3. 4 utilisateurs de test = choix de test, pas contrainte UML.
-4. Signatures adaptées, différences documentées.
-5. `rechercher()` avec catalogue en paramètre.
-6. `skipChanson()` : passage réel à la chanson suivante dans une Playlist ou un Album.
-7. Album-Chanson construits progressivement, contraintes vérifiées en fin de chargement.
-8. Associations bidirectionnelles synchronisées (suppressions comprises).
-9. Types PHP : DateTimeImmutable, float, array.
-10. `resilier()` modifie réellement l'état temporel ; `estActif()` cohérent.
-11. Paroles fictives.
-Plus : relation Utilisateur-Abonnement navigable dans les deux sens sans incohérence.
+## Tâche 2 — Classes métier
 
-## 4. Tâche 1 - Architecture
-**[Compte rendu]** Création de l'arborescence, de `composer.json`, `autoload.php`, `phpunit.xml`, `tests/bootstrap.php`, `docs/conventions.md`.
-Environnement : PHP 8.3.6 et PHPUnit 9.6.17 installés par apt, les tests pourront être réellement exécutés.
+Les six classes `Utilisateur`, `Abonnement`, `Playlist`, `Chanson`, `Artiste` et `Album` étaient développées dans les fichiers racine au début du rangement ; elles ont été placées dans `src/Models` et leur namespace `App\Models` a été conservé. Les classes métier n'ont pas été réécrites pendant les tâches de chargement, audit des tests et finalisation.
 
-## 5. Clarification Utilisateur–Album
-**[Échange]** Constat : une seule ligne avec deux libellés (« enregistre », « gère »). Deux lectures proposées (A : une association ; B : deux associations). L'étudiant choisit **A** : une seule collection `albums` avec `enregistrerAlbum()` / `retirerAlbum()`. Décision documentée dans `docs/conventions.md`.
+Le journal antérieur rapportait un script ponctuel de 69 contrôles. Ce script n'étant pas présent dans le dépôt, ce résultat historique n'a pas été reproduit et n'est pas présenté comme validation PHPUnit.
 
-## 6. Tâche 2 - Développement des 6 classes
-**[Compte rendu]** Écriture complète de `Abonnement`, `Utilisateur`, `Playlist`, `Chanson`, `Artiste`, `Album` (`src/Models/`).
-- Associations bidirectionnelles synchronisées (motif « si déjà lié, ne rien faire », puis appel de l'autre côté).
-- `skipChanson(Playlist|Album)` s'appuie sur `getChansonSuivante()`.
-- `resilier()` ramène `dateFin` à la date courante, `estActif()` est calculé à partir des dates.
-**[Compte rendu]** Vérification : `php -l` sans erreur sur les 6 fichiers. Script de vérification ponctuel (hors PHPUnit, non livré) : 69 contrôles réussis, 0 échoué. Première exécution : 68 réussis, 1 échoué, à cause d'une erreur dans mon script de vérification (variable non transmise à une fonction anonyme), corrigée ; un contrôle qui retournait toujours `true` sans rien vérifier a aussi été remplacé par une vraie vérification. Les vrais tests PHPUnit viennent à la tâche 5.
+## Tâche 3 — Associations
 
-## 7. Tâche 3 - Vérification des associations
-**[Compte rendu]** Ajout de tests PHPUnit ciblant la synchronisation, les multiplicités, les doublons, les suppressions et les cas limites pour les six modèles. Le contrôle a identifié qu'un appel direct à `Utilisateur::retirerPlaylist()` pouvait retirer une playlist encore active de la collection de son propriétaire tout en laissant `Playlist::$proprietaire` inchangé.
-**[Compte rendu]** Correction : le callback de retrait refuse maintenant les playlists actives et celles d'un autre propriétaire ; `Playlist::supprimer()` marque la playlist comme supprimée avant d'appeler ce callback. La suppression continue de vider l'agrégation sans supprimer les objets chanson. Les contraintes minimales d'un album restent différées jusqu'à la fin du chargement progressif et sont documentées.
-**[Compte rendu]** Vérification des cas après suppression : une playlist supprimée ne peut pas être réajoutée au propriétaire et ne peut pas servir de source à `getChansonSuivante()`.
+La revue des associations a trouvé qu'un appel direct à `Utilisateur::retirerPlaylist()` pouvait détacher une playlist active sans la supprimer, rompant la cohérence avec son propriétaire. Le callback refuse désormais de retirer une playlist encore active ou d'un autre propriétaire ; une playlist supprimée ne peut pas être réajoutée et ne peut pas servir de source de lecture. Les objets chanson survivent à la suppression de leur playlist.
+
+Des tests couvrant les liens bidirectionnels, multiplicités, doublons, suppressions et cas limites ont été ajoutés. Vérification exécutée à cette étape : PHPUnit 9.6.39, **17 tests et 58 assertions réussis**.
+
+## Tâche 4 — Données fictives et chargeur
+
+`data/donnees_test.php` fournit quatre utilisateurs et abonnements, quatre playlists, dix chansons, quatre artistes et trois albums ; les paroles sont fictives. `App\Data\ChargeurDonnees` construit les objets par étapes, relie leurs associations avec les méthodes existantes, vérifie les références et doublons, et rejette les albums sans chanson ou artiste.
+
+Les tests du chargeur vérifient les quantités, types d'objets, associations, méthodes métier, albums incomplets et erreurs de références. Vérification exécutée à cette étape : PHPUnit, **26 tests et 191 assertions réussis**.
+
+## Tâche 5 — Audit PHPUnit
+
+L'audit a relevé des cas qui manquaient : mauvais identifiants de connexion, abonnements expirés ou résiliés, mutations supplémentaires, références inconnues dans différentes relations, sections de données absentes, identifiants dupliqués et dates invalides. Ces cas ont été ajoutés aux suites existantes sans modifier les modèles métier.
+
+Une première exécution a échoué sur une assertion de test qui comparait deux objets `DateTimeImmutable` par identité plutôt que par valeur. L'assertion a été corrigée. Résultat final exécuté : PHPUnit 9.6.39, **49 tests, 244 assertions, 0 échec et 0 erreur**. La syntaxe des 18 fichiers PHP hors `vendor/` et `git diff --check` étaient valides.
+
+## Tâche 6 — Démonstration, documentation et audit UML/PHP
+
+La démonstration web charge maintenant les objets de la fixture avec `ChargeurDonnees`, affiche les six types d'objets et appelle `jouer()` puis `skipChanson()` pour illustrer la lecture. Le README décrit l'installation, les tests, le lancement web et les données.
+
+L'audit de `docs/conventions.md` a corrigé une information erronée : `Abonnement::estActif()` apparaît bien dans le diagramme UML. Il signale aussi les choix et écarts constatés : likes sans navigation inverse depuis `Chanson`, multiplicités minimales d'Album contrôlées par le chargeur plutôt que par le constructeur, et interprétation unique du lien Utilisateur–Album à confirmer avec l'enseignant. Aucune validation de l'enseignant sur ce dernier point n'est consignée.
+
+Vérifications finales exécutées pour cette tâche :
+
+- PHPUnit 9.6.39 : **49 tests, 244 assertions, 0 échec et 0 erreur**.
+- `php -l` : succès sur les 18 fichiers PHP du projet, en excluant `vendor/`.
+- `git diff --check` : succès.
+- Démonstration HTTP : serveur PHP local retournant **HTTP 200** ; titre, section de lecture et section utilisateurs présents dans le HTML rendu.
+- Démonstration CLI : `php public/index.php` a également produit le document HTML attendu.

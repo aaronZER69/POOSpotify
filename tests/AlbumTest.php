@@ -8,6 +8,7 @@ use App\Models\Album;
 use App\Models\Artiste;
 use App\Models\Chanson;
 use DateTimeImmutable;
+use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\TestCase;
 
@@ -62,6 +63,16 @@ final class AlbumTest extends TestCase
 
         $this->expectException(LogicException::class);
         $second->retirerAlbum($album);
+    }
+
+    public function testChansonAbsenteDeLAlbumNePeutPasEtreUtiliseePourPasserLaSuite(): void
+    {
+        $artiste = new Artiste(1, 'Artiste', 'Infos', 100);
+        $chanson = new Chanson(1, 'Chanson', 180, 'Paroles fictives.', [$artiste]);
+        $album = $this->creerAlbum(1);
+
+        $this->expectException(InvalidArgumentException::class);
+        $album->getChansonSuivante($chanson);
     }
 
     private function creerAlbum(int $id): Album

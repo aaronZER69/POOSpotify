@@ -1,67 +1,56 @@
-# Conventions du projet
+# Conventions et audit UML/PHP
 
-## Nommage
-- Classes : `PascalCase`, noms identiques au diagramme UML (`Utilisateur`, `Chanson`...).
-- Un fichier = une classe, nom du fichier = nom de la classe.
-- Attributs : `camelCase`, privés, noms identiques au diagramme (`idChanson`, `dureeSecondes`...).
-- Méthodes : `camelCase`, noms du diagramme conservés (`ajouterAuxLikes`, `skipChanson`...).
-- Getters : `getXxx()`, setters : `setXxx()`, booléens : `estXxx()`.
-- Tests : `NomDeLaClasseTest.php`, méthodes `test...` en français.
+## Conventions de code
 
-## Namespaces
-- `App\Models` : les 6 classes métier du diagramme.
-- `App\Data` : `ChargeurDonnees` (transforme les tableaux de test en objets, hors modèle).
-- `Tests` : les tests PHPUnit.
+- Classes : `PascalCase`, un fichier par classe.
+- Attributs et méthodes : `camelCase`, noms issus du diagramme quand ils existent.
+- Les fichiers PHP déclarent `strict_types=1` et utilisent des types explicites.
+- Les erreurs de saisie et de données déclenchent des exceptions natives explicites.
+- Les associations bidirectionnelles sont synchronisées par les méthodes de liaison des deux objets, sauf les relations volontairement unidirectionnelles signalées dans l'audit ci-dessous.
+- Les tests PHPUnit sont nommés `NomDeClasseTest.php`, dans le namespace `Tests`.
 
-## Règles de code
-- `declare(strict_types=1);` dans chaque fichier PHP.
-- PSR-12, types sur tous les paramètres, retours et propriétés.
-- Erreurs signalées par des exceptions natives (`InvalidArgumentException`, `LogicException`).
-- Associations bidirectionnelles : la modification d'un côté met à jour l'autre côté.
+## Namespaces et architecture
 
-## Interprétation du diagramme : association Utilisateur–Album
-Une seule ligne relie Utilisateur et Album (multiplicité 0..* de chaque côté), mais elle porte **deux libellés** : « enregistre » et « gère ».
-Ces deux libellés ont été interprétés comme **une seule association**, pour ne pas inventer une seconde relation absente du diagramme.
-- Utilisateur : collection `albums`, méthodes `enregistrerAlbum(Album)` et `retirerAlbum(Album)`, getter `getAlbums()`.
-- Album : collection `utilisateurs` (côté inverse), méthodes `ajouterUtilisateur()` / `retirerUtilisateur()` appelées automatiquement pour garder les deux côtés synchronisés.
-- Si l'enseignant demande deux associations distinctes, seul ce couple de méthodes et ces deux collections seraient à dupliquer.
+- `App\Models` : les six classes métier du diagramme.
+- `App\Data\ChargeurDonnees` : construction du graphe d'objets à partir des tableaux de données ; ce n'est pas une classe métier.
+- `Tests` : tests PHPUnit.
+- `autoload.php` fournit un autoload local pour `App\`; Composer fournit les dépendances de développement et les tests.
 
-## Associations : comment elles sont codées
-| Association | Type | Côté Utilisateur / côté opposé | Règle de multiplicité appliquée |
-|---|---|---|---|
-| Abonnement – Utilisateur | 1–1 | `Utilisateur::$abonnement` / `Abonnement::$utilisateur` | un abonnement ne peut appartenir qu'à un seul utilisateur (LogicException sinon) ; remplacer l'abonnement détache l'ancien |
-| Utilisateur – Playlist | 1–0..* | `Utilisateur::$playlists[]` / `Playlist::$proprietaire` | propriétaire obligatoire à la construction ; seule `Playlist::supprimer()` peut retirer la playlist du propriétaire |
-| Utilisateur – Chanson (like) | 0..*–0..* | `Utilisateur::$chansonsLikees[]` (sens unique) | pas de doublon |
-| Utilisateur – Album | 0..*–0..* | voir ci-dessus | pas de doublon, synchronisé des deux côtés |
-| Playlist – Chanson | agrégation 0..*–0..* | `Playlist::$chansons[]` (sens unique) | doublon refusé ; les chansons survivent à la playlist |
-| Chanson – Artiste | 0..*–1..* | `Chanson::$artistes[]` / `Artiste::$chansons[]` | au moins 1 artiste (constructeur + refus de retirer le dernier) |
-| Album – Chanson | composition 1–1..* | `Album::$chansons[]` / `Chanson::$album` | une chanson ne peut appartenir qu'à un album ; pas de retrait possible (la chanson vit avec son album) ; « au moins 1 chanson » vérifié à la fin du chargement |
-| Artiste – Album | 0..*–1..* | `Artiste::$albums[]` / `Album::$artistes[]` | au moins 1 artiste par album (refus de retirer le dernier) ; « au moins 1 artiste » vérifié à la fin du chargement |
+## Audit des six classes par rapport au diagramme
 
-**Synchronisation des deux côtés** : chaque méthode d'association commence par « si le lien existe déjà, ne rien faire », puis modifie son côté et appelle la méthode de l'autre côté. Cela évite les boucles infinies et garantit que les deux objets se retrouvent.
+| Classe | Attributs UML → PHP | Opérations UML → PHP | Multiplicités et associations | Conformité |
+|---|---|---|---|---|
+| **Utilisateur** | `idUtilisateur:int`, `pseudo:String`, `email:String`, `motDePasse:String` → mêmes noms, types PHP `int` / `string`. Ajouts : `abonnement`, `playlists`, `chansonsLikees`, `albums`. | `creerCompte(pseudo,email,motDePasse):void` → les informations sont fournies au constructeur ; `creerCompte(?Abonnement):void` valide le compte et lie l'offre. `seConnecter(email,motDePasse):boolean` est conservée. `modifierProfil(pseudo,email):void` est étendue par un mot de passe optionnel. `rechercher(motCle):List` reçoit aussi le catalogue et retourne un tableau. `lire`, `ajouterAuxLikes`, `creerPlaylist` sont présents. Ajouts : `enregistrerAlbum`, `retirerAlbum`, opérations de liaison, getters et validation. | Abonnement 1–1 ; playlist 1–0..* ; likes 0..*–0..* ; album 0..*–0..*. Les collections d'abonnement, playlists et albums sont navigables depuis l'utilisateur ; les likes ne le sont que depuis l'utilisateur en PHP. | **Partielle** : règles métier principales présentes ; navigation inverse des likes absente. La création de compte est répartie entre constructeur et `creerCompte()`. |
+| **Abonnement** | `idAbonnement:int`, `typeOffre:String`, `prix:double`, `dateDebut:Date`, `dateFin:Date` → mêmes noms ; `double` devient `float`, `Date` devient `DateTimeImmutable`. Ajout : lien inverse nullable `utilisateur`. | `souscrire():void` reçoit `Utilisateur` pour établir l'association. `renouveler()` reçoit durée et date de référence optionnelle. `resilier()` reçoit une date optionnelle. `estActif():boolean` est bien une opération du diagramme et est implémentée comme `bool`. Ajouts : `detacherUtilisateur()` et getters. | Association 1–1, synchronisée ; un abonnement ne peut être souscrit que par un utilisateur. Des objets peuvent toutefois être temporairement non liés pendant leur construction. | **Conforme avec adaptations techniques** ; liaison complète lors de la création du compte / chargement. |
+| **Playlist** | `idPlaylist:int`, `nom:String`, `disponibleHorsLigne:boolean` → mêmes noms en types PHP. Ajouts : `proprietaire`, `chansons`, indicateur d'état supprimé. | `ajouterChanson`, `supprimerChanson`, `partager():String`, `supprimer():void` sont présents. Ajouts : constructeur, générateur d'identifiants, accès à la chanson suivante, getters/setters et garde d'état. | Utilisateur–Playlist : propriétaire unique obligatoire, un utilisateur peut avoir plusieurs playlists. Agrégation Playlist–Chanson 0..*–0..* ; les chansons ne sont pas détruites avec la playlist. La collection est portée par Playlist, sans navigation inverse depuis Chanson. | **Conforme avec ajouts d'implémentation** ; navigation inverse Playlist depuis Chanson absente. |
+| **Chanson** | `idChanson:int`, `titre:String`, `dureeSecondes:int`, `paroles:String` → mêmes noms en types PHP. Ajouts : artistes, album nullable pendant construction, position et état de lecture. | `jouer`, `afficherParoles():String`, `skipChanson():void`, `retournerDebut()` sont présents. `skipChanson` reçoit une source Playlist ou Album et retourne la chanson suivante (`?Chanson`). Ajouts : opérations d'association, getters et contrôle de position. | Chanson–Artiste : au moins un artiste par chanson, relation synchronisée. Album–Chanson : chaque chanson est liée à un seul album après construction ; référence temporairement nullable pour permettre le chargement progressif. | **Conforme avec adaptations techniques** ; la relation à l'album n'est pas obligatoire avant la fin de construction. |
+| **Artiste** | `idArtiste:int`, `nom:String`, `infos:String`, `nbAuditeursMensuels:int` → mêmes noms en types PHP. Ajouts : collections de chansons et albums. | `publier(album):void` est présent. `consulterStatistiques():Map` retourne un tableau associatif PHP (`array`). Ajouts : retraits et liaisons inverses, getters/setters et validation des auditeurs. | Chanson–Artiste : un artiste peut avoir plusieurs chansons ; chaque chanson garde au moins un artiste. Artiste–Album : un artiste peut publier plusieurs albums ; chaque album conserve au moins un artiste. Associations synchronisées. | **Conforme avec adaptation `Map` → `array` et méthodes d'association supplémentaires**. |
+| **Album** | `idAlbum:int`, `titre:String`, `typeSortie:String`, `dateSortie:Date` → mêmes noms ; `Date` devient `DateTimeImmutable`. Ajouts : collections de chansons, artistes et utilisateurs. | `ajouterChanson(chanson):void` et `getDuree():int` sont présents. Ajouts : chanson suivante, gestion des artistes et utilisateurs, getters et contrôle des associations. | Composition Album–Chanson : un album est chargé avec au moins une chanson ; une chanson ne peut appartenir qu'à un album. Artiste–Album : au moins un artiste par album. Utilisateur–Album : 0..*–0..*, mais l'interprétation du double libellé UML reste à confirmer. | **Conforme dans les objets chargés** ; les minima d'album sont validés en fin de chargement, pas par son constructeur. |
 
-## Vérification des associations
-Les tests dédiés vérifient les deux côtés des associations navigables, les doublons, les suppressions et les multiplicités minimales. `Utilisateur::retirerPlaylist()` est un callback de suppression : il refuse désormais de détacher une playlist encore active ou appartenant à un autre utilisateur. Une playlist supprimée ne peut pas être réajoutée, et ses opérations de lecture sont refusées. La suppression marque la playlist comme supprimée avant le callback, puis vide son agrégation de chansons ; les objets `Chanson` eux-mêmes restent valides.
+### Bilan des adaptations et écarts
 
-Les albums sont reliés progressivement aux chansons et aux artistes : pendant cette phase de construction, un album peut être temporairement incomplet. Les contraintes « au moins une chanson » et « au moins un artiste » doivent être vérifiées à la fin du chargement des données ; elles ne peuvent pas être garanties au constructeur sans empêcher la construction progressive prévue.
+**Adaptations de types PHP**
 
-## Écarts par rapport au diagramme (signatures)
-| UML | PHP | Raison |
-|---|---|---|
-| `Abonnement::souscrire()` | `souscrire(Utilisateur $utilisateur): void` | il faut savoir qui souscrit |
-| `Abonnement::renouveler()` | `renouveler(int $mois = 1, ?DateTimeImmutable $maintenant = null): void` | durée et date de référence (tests) |
-| `Abonnement::resilier()` | `resilier(?DateTimeImmutable $maintenant = null): void` | ramène `dateFin` à la date courante |
-| (absent) | `Abonnement::estActif(?DateTimeImmutable): bool` | statut calculé, sans nouvel attribut |
-| `Utilisateur::creerCompte()` | `creerCompte(?Abonnement $abonnement = null): void` | valide le compte et donne un abonnement gratuit par défaut |
-| `Utilisateur::seConnecter(): boolean` | `seConnecter(string $email, string $motDePasse): bool` | comparer les identifiants |
-| `Utilisateur::modifierProfil()` | `modifierProfil(string $pseudo, string $email, ?string $motDePasse = null): void` | nouvelles valeurs |
-| `Utilisateur::rechercher(motCle): List` | `rechercher(string $motCle, array $catalogue): array` | catalogue passé en paramètre |
-| `Utilisateur::creerPlaylist(nom)` | `creerPlaylist(string $nom, ?int $idPlaylist = null): Playlist` | identifiant généré si absent |
-| `Chanson::skipChanson(): void` | `skipChanson(Playlist\|Album $source): ?Chanson` | passer à la chanson suivante de la liste (retourne `null` à la fin) |
-| `Artiste::consulterStatistiques(): Map` | `array` associatif | type Map inexistant en PHP |
-| `Date`, `double`, `List`, `Map` | `DateTimeImmutable`, `float`, `array` | types PHP |
+- UML `String`, `boolean`, `double`, `Date`, `List` et `Map` correspondent respectivement à `string`, `bool`, `float`, `DateTimeImmutable`, `array` et `array`.
+- Les associations 1..* ne peuvent pas toujours être appliquées au constructeur lorsque le graphe se construit progressivement. Le chargeur applique les contraintes de fin de construction des albums ; le constructeur de `Chanson` exige déjà au moins un artiste.
 
-Méthodes ajoutées uniquement pour gérer les associations ou le contrôle : `ajouterArtiste`, `retirerArtiste`, `ajouterChanson` (Artiste), `retirerChanson`, `retirerAlbum`, `ajouterUtilisateur`, `retirerUtilisateur`, `getChansonSuivante`, `setAbonnement`, `detacherUtilisateur`, `ajouterPlaylist`, `retirerPlaylist`, `setAlbum`, plus les getters/setters.
+**Opérations supplémentaires d'implémentation**
 
-## Choix de test (pas des contraintes UML)
-Les 4 utilisateurs de test et les 4 types d'offre (gratuit, premium, famille, étudiant) sont des choix du jeu de données. Le diagramme impose seulement la multiplicité 1–1 entre Utilisateur et Abonnement.
+`Utilisateur::setAbonnement`, `ajouterPlaylist`, `retirerPlaylist`, `enregistrerAlbum`, `retirerAlbum` ; `Abonnement::detacherUtilisateur` ; `Playlist::genererIdentifiant`, `getChansonSuivante` ; les opérations de synchronisation des artistes, chansons et albums (`ajouterArtiste`, `retirerArtiste`, `ajouterChanson`, `retirerAlbum`, `ajouterUtilisateur`, `retirerUtilisateur`, `setAlbum`) ; getters/setters et validations. `ChargeurDonnees` et les opérations web ne sont pas de nouvelles classes métier.
+
+**Écarts ou ambiguïtés restant à justifier**
+
+1. Le diagramme montre une association Utilisateur–Chanson « like » de multiplicité 0..* des deux côtés. Le modèle PHP conserve les likes uniquement dans `Utilisateur::$chansonsLikees` ; il n'existe pas de collection inverse sur `Chanson`. La multiplicité et l'unicité des likes sont respectées depuis l'utilisateur, mais la navigation inverse UML n'est pas implémentée.
+2. Le diagramme porte les libellés « enregistre » et « gère » sur le lien Utilisateur–Album. Le modèle retient une seule association bidirectionnelle. Cette interprétation est un choix de conception visible dans le code, pas une validation de l'enseignant ; confirmer si les deux libellés désignent une ou deux associations.
+3. La multiplicité minimale Album–Chanson et Album–Artiste est garantie par `ChargeurDonnees` après construction des relations. Un album construit directement en PHP peut rester vide ou sans artiste. Si le diagramme doit être garanti à tout instant hors du chargement, il faudra préciser une API de construction différente.
+4. Les associations Playlist–Chanson et Chanson–Album sont stockées côté Playlist et Album respectivement, sans collection inverse depuis Chanson pour les playlists ni depuis album pour une collection distincte de chansons (la composition a bien son lien `Chanson::$album`). Leur cohérence est vérifiée à partir des objets propriétaires.
+
+## Associations dans les données fictives
+
+`data/donnees_test.php` retourne les sections `abonnements`, `utilisateurs`, `playlists`, `artistes`, `albums` et `chansons`. Les relations sont déclarées par identifiants : utilisateur (`idAbonnement`, `idAlbums`, `idChansonsLikees`), playlist (`idProprietaire`, `idChansons`), chanson (`idArtistes`, `idAlbum`) et album (`idArtistes`). Le chargeur crée les instances, lie les objets avec les méthodes métier et rejette identifiants dupliqués, références inconnues, abonnements partagés, listes avec doublons et albums incomplets. Les dates suivent le format `AAAA-MM-JJ`.
+
+La fixture de démonstration comprend quatre utilisateurs et abonnements, quatre playlists, dix chansons, quatre artistes et trois albums. Les paroles sont fictives. Ces quantités sont celles du jeu de données et ne sont pas des limites imposées par le chargeur.
+
+## Tests
+
+Les tests PHPUnit couvrent les associations, les multiplicités, les erreurs, les méthodes métier principales et le chargement des données. Ils sont exécutés avec `./vendor/bin/phpunit -c phpunit.xml`. Les résultats datés et les limites de vérification figurent dans `docs/journal-ia.md`.

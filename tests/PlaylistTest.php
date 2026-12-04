@@ -70,4 +70,35 @@ final class PlaylistTest extends TestCase
         $this->expectException(LogicException::class);
         $playlist->getChansonSuivante($chanson);
     }
+
+    public function testSuppressionDuneChansonAbsenteEstRefuseeSansModifierPlaylist(): void
+    {
+        $utilisateur = new Utilisateur(1, 'alice', 'alice@example.com', 'secret');
+        $playlist = new Playlist(1, 'Favoris', $utilisateur);
+        $presente = new Chanson(1, 'Presente', 180, 'Paroles fictives.', [new Artiste(1, 'Artiste', 'Infos', 100)]);
+        $absente = new Chanson(2, 'Absente', 190, 'Autres paroles fictives.', [new Artiste(2, 'Autre', 'Infos', 200)]);
+        $playlist->ajouterChanson($presente);
+
+        try {
+            $playlist->supprimerChanson($absente);
+            self::fail('La suppression d’une chanson absente doit échouer.');
+        } catch (InvalidArgumentException) {
+            self::assertSame([$presente], $playlist->getChansons());
+        }
+    }
+
+    public function testActionsSurPlaylistSupprimeeSontRefuseesSansLaRattacher(): void
+    {
+        $utilisateur = new Utilisateur(1, 'alice', 'alice@example.com', 'secret');
+        $playlist = new Playlist(1, 'Favoris', $utilisateur);
+        $playlist->supprimer();
+
+        try {
+            $playlist->setNom('Nouveau nom');
+            self::fail('Une playlist supprimée ne peut pas être modifiée.');
+        } catch (LogicException) {
+            self::assertTrue($playlist->estSupprimee());
+            self::assertSame([], $utilisateur->getPlaylists());
+        }
+    }
 }
